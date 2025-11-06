@@ -11,7 +11,7 @@ import { VapiButton } from '../components/VapiButton';
 
 export default function CallCenter() {
   const [calling, setCalling] = useState(false);
-  const [result, setResult] = useState<{call?: any; error?: string} | null>(null);
+  const [result, setResult] = useState<{call?: unknown; provider?: 'vapi' | 'exotel'; error?: string; message?: string} | null>(null);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [customerName, setCustomerName] = useState('');
 
@@ -22,7 +22,7 @@ export default function CallCenter() {
     }
 
     setCalling(true);
-    setResult(null);
+  setResult(null);
 
     try {
       const response = await fetch('/api/vapi/call/outbound', {
@@ -40,7 +40,42 @@ export default function CallCenter() {
         throw new Error(data.error || 'Failed to make call');
       }
 
-      setResult({ call: data });
+  setResult({ call: data, provider: 'vapi' });
+      setPhoneNumber('');
+      setCustomerName('');
+    } catch (err: unknown) {
+      setResult({ error: (err as Error).message });
+    } finally {
+      setCalling(false);
+    }
+  };
+
+  const makeExotelCall = async () => {
+    if (!phoneNumber) {
+      setResult({ error: 'Please enter a phone number' });
+      return;
+    }
+
+    setCalling(true);
+    setResult(null);
+
+    try {
+      const response = await fetch('/api/exotel/call/outbound', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerPhone: phoneNumber,
+          customerName: customerName || 'Customer',
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data?.details?.message || data.error || 'Failed to make Exotel call');
+      }
+
+      setResult({ call: data, provider: 'exotel', message: data.message });
       setPhoneNumber('');
       setCustomerName('');
     } catch (err: unknown) {
@@ -51,7 +86,7 @@ export default function CallCenter() {
   };
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 p-6">
+  <main className="min-h-screen bg-linear-to-br from-slate-950 via-slate-900 to-emerald-950 p-6">
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Header */}
         <div className="text-center py-8">
@@ -131,18 +166,28 @@ export default function CallCenter() {
                 />
               </div>
 
-              <Button 
-                onClick={makeCall}
-                disabled={calling || !phoneNumber}
-                className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-lg py-6"
-              >
-                {calling ? 'Calling...' : '📞 Call Now'}
-              </Button>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <Button 
+                  onClick={makeCall}
+                  disabled={calling || !phoneNumber}
+                  className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-lg py-6"
+                >
+                  {calling ? 'Calling...' : '📞 Call via Vapi' }
+                </Button>
 
-              {result?.call && (
+                <Button 
+                  onClick={makeExotelCall}
+                  disabled={calling || !phoneNumber}
+                  className="w-full bg-blue-500 hover:bg-blue-400 text-slate-950 text-lg py-6"
+                >
+                  {calling ? 'Calling...' : '🇮🇳 Call via Exotel'}
+                </Button>
+              </div>
+
+              {typeof result?.call !== 'undefined' && (
                 <Alert className="bg-emerald-900/20 border-emerald-600">
                   <AlertDescription className="text-sm text-emerald-400">
-                    ✓ Call initiated! Status: {result.call.call?.status}
+                    ✓ Call initiated via {result.provider === 'exotel' ? 'Exotel' : 'Vapi'} {result.message ? `— ${result.message}` : ''}
                   </AlertDescription>
                 </Alert>
               )}
